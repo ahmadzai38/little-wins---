@@ -2,10 +2,10 @@
 // The lower(email) uniqueness index is defined in append-only migration SQL.
 
 generator client {
-  provider        = "prisma-client-js"
-  engineType      = "library"
-  previewFeatures = ["driverAdapters"]
-  output          = "../src/generated/prisma"
+  provider   = "prisma-client"
+  // The database client always uses a driver adapter, so deployments can omit the native engine.
+  engineType = "client"
+  output     = "../src/generated/database"
 }
 
 datasource db {
