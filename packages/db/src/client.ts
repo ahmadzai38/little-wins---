@@ -1,7 +1,7 @@
 // The Prisma client. One client per process, cached in a global to survive
 // hot reloads. Three doors: PGlite (tests), local Postgres (dev), Azure (prod).
 
-import { PrismaClient } from "./generated/prisma";
+import { PrismaClient } from "./generated/database/client";
 
 declare global {
   // eslint-disable-next-line no-var
