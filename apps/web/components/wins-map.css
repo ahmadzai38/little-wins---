@@ -1,0 +1,33 @@
+.win-map-pin {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.win-map-pin:focus-visible {
+  outline: 3px solid #294727;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.win-map-pin__dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  outline: 2px solid #fff;
+  box-shadow: 0 0 0 3px rgba(30, 43, 27, 0.4), 0 2px 6px rgba(30, 43, 27, 0.5);
+}
+
+.win-map-pin__count {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: #1e2b1b;
+  color: #fff;
+  font: 700 11px/18px system-ui, sans-serif;
+  text-align: center;
+}
