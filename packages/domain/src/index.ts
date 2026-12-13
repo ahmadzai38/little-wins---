@@ -59,16 +59,26 @@ export async function attachWinPhoto(input: { userId: string; id: string; photoB
   return result.count === 1;
 }
 
-export const CreateWin = z.object({
+const winFields = z.object({
   reflection: z.string().trim().min(1, "Reflection is required").max(500, "Keep it under 500 characters"),
   category: categorySchema,
-  // Location is optional: both coordinates or neither (null counts as absent).
-  latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullish(),
-  longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullish(),
-}).refine((win) => (win.latitude == null) === (win.longitude == null), {
+  latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable(),
+  longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable(),
+});
+
+function hasLocationPair({ latitude, longitude }: { latitude?: number | null; longitude?: number | null }) {
+  return (latitude == null) === (longitude == null);
+}
+
+const locationPairError = {
   message: "Send both latitude and longitude, or neither",
   path: ["longitude"],
-});
+};
+
+export const CreateWin = winFields.partial({ latitude: true, longitude: true })
+  .refine(hasLocationPair, locationPairError);
+
+export const EditWin = winFields.strict().refine(hasLocationPair, locationPairError);
 
 export type CreateWinInput = z.infer<typeof CreateWin>;
 
@@ -83,6 +93,17 @@ export async function createWin(input: { userId: string } & CreateWinInput) {
     },
   });
   return publicWin(win);
+}
+
+export async function updateWin({ id, userId, reflection, category, latitude, longitude }: {
+  id: string;
+  userId: string;
+} & z.infer<typeof EditWin>) {
+  const [win] = await prisma.win.updateManyAndReturn({
+    where: { id, userId },
+    data: { reflection, category, latitude, longitude },
+  });
+  return win ? publicWin(win) : null;
 }
 
 export async function deleteWin(input: { userId: string; id: string }) {

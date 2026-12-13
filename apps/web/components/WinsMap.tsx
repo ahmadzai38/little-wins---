@@ -95,7 +95,7 @@ export default function WinsMap() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8e2d4] px-4 py-4 sm:px-5">
                 <div>
                   <h2 className="font-display text-xl font-extrabold">No wins with a location yet</h2>
-                  <p className="text-sm text-[#556251]">Add a location when you log a win to see it here.</p>
+                  <p className="text-sm text-[#556251]">Add a location to a win to see it here.</p>
                 </div>
                 <Link href="/timeline" className={`inline-flex min-h-11 items-center rounded-full bg-[#2b4a27] px-5 font-bold text-white ${FOCUS}`}>
                   Log a win
