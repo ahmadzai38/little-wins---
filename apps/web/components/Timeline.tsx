@@ -223,6 +223,7 @@ function VineEntry({ win, index, count, onDelete, onEdit }: {
   const date = new Date(win.createdAt);
   const sameYear = date.getFullYear() === new Date().getFullYear();
   const label = CATEGORY_LABELS[win.category] ?? win.category;
+  const reflection = win.reflection || (win.audioUrl ? "Voice win" : "");
 
   return (
     <li className="grid grid-cols-[3rem_1fr] lg:grid-cols-[1fr_5rem_1fr]">
@@ -282,16 +283,19 @@ function VineEntry({ win, index, count, onDelete, onEdit }: {
                   onClick={onEdit}
                   className={"cursor-pointer min-h-9 rounded-full px-3 text-sm font-semibold text-[#2b4a27] underline underline-offset-[3px] " + FOCUS}
                 >
-                  Edit<span className="sr-only"> win: {win.reflection}</span>
+                  Edit<span className="sr-only"> win: {reflection}</span>
                 </button>
               )}
-              <DeleteWinDialog winText={win.reflection} onConfirm={onDelete} />
+              <DeleteWinDialog winText={reflection} onConfirm={onDelete} />
             </div>
           </div>
           {win.photoUrl && (
             <img src={win.photoUrl} alt="" className="max-h-60 w-full rounded-[14px] object-cover" />
           )}
-          <p className="text-[17px] leading-7">{win.reflection}</p>
+          <p className="text-[17px] leading-7">{reflection}</p>
+          {win.audioUrl && (
+            <audio controls src={win.audioUrl} preload="none" aria-label="Play voice win" className="h-12 w-full" />
+          )}
           <time dateTime={win.createdAt} className="block text-[13px] text-[#556251] lg:sr-only">
             {date.toLocaleDateString(undefined, { dateStyle: "medium" })}
           </time>

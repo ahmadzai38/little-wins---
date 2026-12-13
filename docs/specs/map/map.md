@@ -41,7 +41,8 @@ at a glance which parts of life the wins came from, and where.
   shows the four categories with their color and how many plotted wins
   each has.
 - **Popup:** clicking a dot, or focusing it with Tab and pressing Enter,
-  shows each win's category, reflection, and date. Keyboard focus is visible.
+  shows each win's category, reflection, and date. A [voice win](../wins/voice-logging.md)
+  with an empty caption is labelled “Voice win”. Keyboard focus is visible.
   A dot's accessible name is
   "Category: reflection", or "N wins at this spot".
 - The page does not zoom on scroll-wheel (so scrolling the page never gets

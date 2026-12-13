@@ -8,6 +8,7 @@ export type TimelineWin = {
   reflection: string;
   category: string;
   photoUrl: string | null;
+  audioUrl: string | null;
   latitude: number | null;
   longitude: number | null;
   createdAt: string;

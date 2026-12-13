@@ -28,7 +28,8 @@ the Timeline while keeping the original win and its photo.
   an accessible error. On success it announces “Win updated.”
 - The API accepts the reflection, category, and an explicit location pair.
   Both coordinates are numbers in the normal ranges or both are null to remove
-  the location. The trimmed reflection contains 1–500 characters and category
+  the location. A text-only win has a trimmed reflection of 1–500 characters.
+  A [voice win](voice-logging.md) can have an empty written caption. The category
   uses the existing set. Malformed JSON and invalid values return structured 400
   errors.
 - The API uses verified session identity and the existing mutation origin check.

@@ -54,7 +54,12 @@ export async function PATCH(
 
     const { id } = await params;
     const win = await updateWin({ id, userId, ...parsed.data });
-    if (!win) return errorResponse(404, "NOT_FOUND", "Win not found");
+    if (!win) {
+      if (!parsed.data.reflection && await getWin({ id, userId })) {
+        return errorResponse(400, "VALIDATION", "Reflection is required");
+      }
+      return errorResponse(404, "NOT_FOUND", "Win not found");
+    }
 
     return Response.json({ win });
   } catch (err) {

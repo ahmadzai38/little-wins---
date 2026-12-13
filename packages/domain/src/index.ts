@@ -14,13 +14,18 @@ export async function registrationEmailExists(email: string) {
 export const categorySchema = z.nativeEnum(Category);
 export type WinCategory = z.infer<typeof categorySchema>;
 
-// Only photos uploaded through the photo route are shown. The legacy `photoUrl`
-// column is never echoed, so no client-chosen external URL reaches the timeline.
-function publicWin<T extends { id: string; photoUrl: string | null; photoBlobKey: string | null }>({
+// Derive private attachment URLs from the win ID and keep storage keys server-side.
+function publicWin<T extends { id: string; photoUrl: string | null; photoBlobKey: string | null; audioBlobKey: string | null }>({
   photoBlobKey,
+  audioBlobKey,
   ...win
 }: T) {
-  return { ...win, photoUrl: photoBlobKey ? `/api/wins/${encodeURIComponent(win.id)}/photo` : null };
+  const url = `/api/wins/${encodeURIComponent(win.id)}`;
+  return {
+    ...win,
+    photoUrl: photoBlobKey ? `${url}/photo` : null,
+    audioUrl: audioBlobKey ? `${url}/audio` : null,
+  };
 }
 
 export async function listWins(input: {
@@ -51,6 +56,13 @@ export async function getWinPhoto(input: { userId: string; id: string }) {
   });
 }
 
+export async function getWinAudio(input: { userId: string; id: string }) {
+  return prisma.win.findFirst({
+    where: input,
+    select: { audioBlobKey: true },
+  });
+}
+
 export async function attachWinPhoto(input: { userId: string; id: string; photoBlobKey: string }) {
   const result = await prisma.win.updateMany({
     where: { id: input.id, userId: input.userId, photoBlobKey: null },
@@ -60,7 +72,7 @@ export async function attachWinPhoto(input: { userId: string; id: string; photoB
 }
 
 const winFields = z.object({
-  reflection: z.string().trim().min(1, "Reflection is required").max(500, "Keep it under 500 characters"),
+  reflection: z.string().trim().max(500, "Keep it under 500 characters"),
   category: categorySchema,
   latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable(),
   longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable(),
@@ -75,7 +87,14 @@ const locationPairError = {
   path: ["longitude"],
 };
 
-export const CreateWin = winFields.partial({ latitude: true, longitude: true })
+const newWinFields = winFields.partial({ latitude: true, longitude: true });
+
+export const CreateWin = newWinFields
+  .extend({ reflection: winFields.shape.reflection.min(1, "Reflection is required") })
+  .refine(hasLocationPair, locationPairError);
+
+export const CreateVoiceWin = newWinFields.extend({ submissionId: z.string().uuid() })
+  .strict()
   .refine(hasLocationPair, locationPairError);
 
 export const EditWin = winFields.strict().refine(hasLocationPair, locationPairError);
@@ -95,12 +114,22 @@ export async function createWin(input: { userId: string } & CreateWinInput) {
   return publicWin(win);
 }
 
+export async function createVoiceWin({
+  id, userId, audioBlobKey, reflection, category, latitude, longitude,
+}: { id: string; userId: string; audioBlobKey: string } & CreateWinInput) {
+  const [win] = await prisma.win.createManyAndReturn({
+    data: { id, userId, audioBlobKey, reflection, category, latitude, longitude },
+    skipDuplicates: true,
+  });
+  return win ? publicWin(win) : null;
+}
+
 export async function updateWin({ id, userId, reflection, category, latitude, longitude }: {
   id: string;
   userId: string;
 } & z.infer<typeof EditWin>) {
   const [win] = await prisma.win.updateManyAndReturn({
-    where: { id, userId },
+    where: { id, userId, ...(reflection ? {} : { audioBlobKey: { not: null } }) },
     data: { reflection, category, latitude, longitude },
   });
   return win ? publicWin(win) : null;

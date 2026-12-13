@@ -45,6 +45,11 @@ export async function uploadAttachment(
   return blobName;
 }
 
+export async function deleteAttachment(blobName: string, abortSignal?: AbortSignal): Promise<void> {
+  const client = BlobServiceClient.fromConnectionString(CONNECTION_STRING);
+  await client.getContainerClient(CONTAINER).getBlockBlobClient(blobName).deleteIfExists({ abortSignal });
+}
+
 export async function downloadAttachment(
   blobName: string,
   abortSignal?: AbortSignal,
