@@ -19,10 +19,10 @@ export type FieldErrors = Partial<Record<LogWinField, string>>;
 
 const FIELD_ORDER: LogWinField[] = ["reflection", "category"];
 
-export function validateDraft(draft: LogWinDraft): FieldErrors {
+export function validateDraft(draft: LogWinDraft, hasAudio = false): FieldErrors {
   const errors: FieldErrors = {};
   const length = draft.reflection.trim().length;
-  if (length === 0) errors.reflection = "Add a reflection";
+  if (length === 0 && !hasAudio) errors.reflection = "Add a reflection";
   else if (length > MAX_REFLECTION) errors.reflection = "Keep it to 500 characters";
   if (draft.category === "") errors.category = "Pick a category";
   return errors;

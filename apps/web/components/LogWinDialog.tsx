@@ -12,6 +12,8 @@ import {
   type LogWinField,
 } from "./logWinValidation";
 import type { TimelineWin } from "./timeline-state";
+import { useVoiceRecording } from "./useVoiceRecording";
+import VoiceRecorder from "./VoiceRecorder";
 
 type LocationState = "idle" | "locating" | "granted" | "error";
 
@@ -46,7 +48,9 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
   const uploadAlertRef = useRef<HTMLParagraphElement>(null);
   const submittingRef = useRef(false);
 
+  const voice = useVoiceRecording();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [hasSavedAudio, setHasSavedAudio] = useState(false);
   const [draft, setDraft] = useState<LogWinDraft>(EMPTY);
   const [touched, setTouched] = useState(NO_TOUCHED);
   const locateRequestRef = useRef(0);
@@ -83,13 +87,14 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
     if (uploadError) uploadAlertRef.current?.focus();
   }, [uploadError]);
 
-  const errors = validateDraft(draft);
+  const errors = validateDraft(draft, hasSavedAudio || Boolean(voice.clip));
   const shown = (field: LogWinField) => (touched[field] ? errors[field] : undefined);
 
   function open(win?: TimelineWin) {
     setStatus("");
     if (win) {
       setEditingId(win.id);
+      setHasSavedAudio(Boolean(win.audioUrl));
       setDraft({
         reflection: win.reflection,
         category: CATEGORIES.find((category) => category === win.category) ?? "",
@@ -104,12 +109,14 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
   useImperativeHandle(ref, () => ({ open }));
 
   function close() {
+    voice.reset();
     dialogRef.current?.close();
   }
 
   // Runs for Cancel, Escape and success alike: closing discards the draft.
   function reset() {
     setEditingId(null);
+    setHasSavedAudio(false);
     setDraft(EMPTY);
     setTouched(NO_TOUCHED);
     setLocationState("idle");
@@ -208,7 +215,8 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (submittingRef.current || savedWin || (editingId && locationState === "locating")) return;
+    if (submittingRef.current || savedWin || voice.phase !== "idle" ||
+      (editingId && locationState === "locating")) return;
 
     setTouched({ reflection: true, category: true });
     const invalid = firstInvalidField(errors);
@@ -222,20 +230,28 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
     setSubmitError(null);
     try {
       const endpoint = editingId ? "/api/wins/" + encodeURIComponent(editingId) : "/api/wins";
-      const response = await fetch(endpoint, {
+      const fields = {
+        reflection: draft.reflection,
+        category: draft.category,
+        ...(draft.location ?? (editingId ? { latitude: null, longitude: null } : {})),
+      };
+      let request: RequestInit = {
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reflection: draft.reflection,
-          category: draft.category,
-          ...(draft.location ?? (editingId ? { latitude: null, longitude: null } : {})),
-        }),
-      });
+        body: JSON.stringify(fields),
+      };
+      if (voice.clip) {
+        const form = new FormData();
+        form.set("details", JSON.stringify({ ...fields, submissionId: voice.clip.submissionId }));
+        form.set("audio", voice.clip.file);
+        request = { method: "POST", body: form };
+      }
+      const response = await fetch(endpoint, request);
       if (editingId && response.status === 200) {
         const { win }: { win: TimelineWin } = await response.json();
         close();
         onEdited?.(win);
-      } else if (!editingId && response.status === 201) {
+      } else if (!editingId && (response.status === 201 || (voice.clip && response.status === 200))) {
         savedRef.current = true;
         if (!photo) {
           finish();
@@ -252,7 +268,10 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
         }
       } else {
         const body = await response.json().catch(() => null);
-        setSubmitError(errorMessageFor(response.status, body, editingId ? "edit" : "create"));
+        const audioUnavailable = voice.clip && response.status === 503 && body?.error?.code === "STORAGE_UNAVAILABLE";
+        setSubmitError(audioUnavailable
+          ? "Voice storage is unavailable. Your recording is still here. Try saving again."
+          : errorMessageFor(response.status, body, editingId ? "edit" : "create"));
       }
     } catch {
       setSubmitError(errorMessageFor(null, null, editingId ? "edit" : "create"));
@@ -286,9 +305,12 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
         onClose={reset}
         onCancel={(event) => {
           if (submittingRef.current) event.preventDefault();
-          else if (savedWin) setStatus("Win logged.");
+          else {
+            voice.reset();
+            if (savedWin) setStatus("Win logged.");
+          }
         }}
-        className="m-auto w-full max-w-lg rounded-[22px] bg-[#fdfdfb] p-7 text-[#1e2b1b] shadow-[0_30px_60px_-20px_rgba(30,43,27,0.35)] backdrop:bg-[#1e2b1b]/45 max-sm:m-0 max-sm:mt-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:px-5 max-sm:pb-7 max-sm:pt-5"
+        className="m-auto w-full max-w-lg max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-[22px] bg-[#fdfdfb] p-7 text-[#1e2b1b] shadow-[0_30px_60px_-20px_rgba(30,43,27,0.35)] backdrop:bg-[#1e2b1b]/45 max-sm:m-0 max-sm:mt-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:px-5 max-sm:pb-7 max-sm:pt-5"
       >
         <h2 id={`${ids}-title`} className="font-display text-[30px] font-extrabold leading-[34px] tracking-[-0.03em]">
           {onEdited ? "Edit win" : "Log a win"}
@@ -347,7 +369,7 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
             <div hidden={showPhotoRecovery} className="space-y-5">
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${ids}-reflection`} className="text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
-                  Reflection
+                  {voice.clip || hasSavedAudio ? "Reflection · optional" : "Reflection"}
                 </label>
                 <div className="pt-2">
                   <textarea
@@ -378,6 +400,8 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
                   </p>
                 )}
               </div>
+
+              {!onEdited && <VoiceRecorder recording={voice} />}
 
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${ids}-category`} className="text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
@@ -511,7 +535,7 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
               ) : (
                 <button
                   type="submit"
-                  disabled={Boolean(editingId && locationState === "locating")}
+                  disabled={voice.phase !== "idle" || Boolean(editingId && locationState === "locating")}
                   className="cursor-pointer disabled:cursor-not-allowed min-h-12 min-w-[132px] rounded-full bg-[#2b4a27] px-6 font-bold text-white disabled:opacity-50"
                 >
                   {pending === "uploading" ? "Uploading photo…" : pending ? "Saving…" : editingId ? "Save changes" : "Save win"}

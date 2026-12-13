@@ -5,6 +5,7 @@ import { CATEGORY_COLORS, CATEGORY_ORDER, isCategory, type Category } from "./ca
 export type MapWin = {
   id: string;
   reflection: string;
+  audioUrl?: string | null;
   category: string;
   createdAt: string;
   latitude: number | null;
@@ -42,12 +43,13 @@ export function shapeMapData(wins: MapWin[]): MapData {
 
   for (const win of wins) {
     if (!isPlaced(win)) continue;
+    const displayedWin = win.audioUrl && !win.reflection ? { ...win, reflection: "Voice win" } : win;
     placedCount += 1;
     counts[win.category] += 1;
     const key = spotKey(win);
     const spot = spots.get(key);
-    if (spot) spot.wins.push(win);
-    else spots.set(key, { key, latitude: win.latitude, longitude: win.longitude, wins: [win] });
+    if (spot) spot.wins.push(displayedWin);
+    else spots.set(key, { key, latitude: win.latitude, longitude: win.longitude, wins: [displayedWin] });
   }
 
   return { spots: [...spots.values()], placedCount, unplacedCount: wins.length - placedCount, counts };

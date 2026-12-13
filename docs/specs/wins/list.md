@@ -16,6 +16,8 @@ Let users review their wins, optionally by category.
 
 `GET /api/wins` returns `{ wins }`, newest first, for the current user only.
 Optional `category` must be `FITNESS`, `ACADEMIC`, `CAREER`, or `PERSONAL`.
+A [voice win](voice-logging.md) includes its private playback route in `audioUrl`.
+Other wins return `audioUrl: null`.
 Errors use `{ error: { code, message } }`.
 
 ## Examples

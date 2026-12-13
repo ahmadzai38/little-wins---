@@ -15,6 +15,7 @@ const win: TimelineWin = {
   reflection: "Ran 5k",
   category: "FITNESS",
   photoUrl: null,
+  audioUrl: null,
   latitude: null,
   longitude: null,
   createdAt: "2026-10-01T12:00:00.000Z",

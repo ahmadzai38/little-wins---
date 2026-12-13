@@ -6,6 +6,7 @@ export { queueClient, enqueue, type JobMessage, encodeJobMessage, decodeJobMessa
 export {
   uploadAttachment,
   downloadAttachment,
+  deleteAttachment,
   storageAvailable,
   safeBlobName,
   MAX_ATTACHMENT_BYTES,
