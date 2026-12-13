@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import DeleteWinDialog from "./DeleteWinDialog";
+import LogWinDialog, { type LogWinDialogHandle } from "./LogWinDialog";
 import {
   begin,
   cancel,
   fail,
   initialTimelineState,
   removeWin,
+  replaceWin,
   succeed,
   type TimelineState,
   type TimelineWin,
@@ -42,9 +44,10 @@ type Props = {
   // Opens the Log a Win dialog from the empty state. Without it, the empty
   // state links to the timeline screen, where the dialog lives.
   onLogWin?: () => void;
+  editable?: boolean;
 };
 
-export default function Timeline({ category = "", refreshKey = 0, onLogWin }: Props) {
+export default function Timeline({ category = "", refreshKey = 0, onLogWin, editable = false }: Props) {
   const [state, setState] = useState<TimelineState>(initialTimelineState);
   // Mirrors `state` synchronously so a second click before re-render is still ignored.
   const stateRef = useRef(state);
@@ -52,6 +55,7 @@ export default function Timeline({ category = "", refreshKey = 0, onLogWin }: Pr
   const categoryRef = useRef(category);
   categoryRef.current = category;
   const sectionRef = useRef<HTMLElement>(null);
+  const editDialog = useRef<LogWinDialogHandle>(null);
   const [notice, setNotice] = useState("");
 
   const commit = useCallback((next: TimelineState) => {
@@ -98,6 +102,24 @@ export default function Timeline({ category = "", refreshKey = 0, onLogWin }: Pr
     commit(removeWin(stateRef.current, id));
     setNotice("Win deleted.");
     sectionRef.current?.focus();
+  }
+
+  function openEdit(win: TimelineWin) {
+    setNotice("");
+    editDialog.current?.open(win);
+  }
+
+  function onEdited(win: TimelineWin) {
+    const current = stateRef.current;
+    const filter = categoryRef.current;
+    setNotice("Win updated.");
+    if (current.status !== "success") {
+      sectionRef.current?.focus();
+      void load(true);
+      return;
+    }
+    if (filter && win.category !== filter) sectionRef.current?.focus();
+    commit(replaceWin(current, win, filter));
   }
 
   const loading = state.status === "idle" || state.status === "loading";
@@ -175,19 +197,22 @@ export default function Timeline({ category = "", refreshKey = 0, onLogWin }: Pr
               index={index}
               count={state.wins.length}
               onDelete={() => deleteWin(win.id)}
+              onEdit={editable ? () => openEdit(win) : undefined}
             />
           ))}
         </ol>
       )}
+      {editable && <LogWinDialog ref={editDialog} onEdited={onEdited} />}
     </section>
   );
 }
 
-function VineEntry({ win, index, count, onDelete }: {
+function VineEntry({ win, index, count, onDelete, onEdit }: {
   win: TimelineWin;
   index: number;
   count: number;
   onDelete: () => Promise<void>;
+  onEdit?: () => void;
 }) {
   // Wide screens alternate sides; the vine sways toward the card it holds.
   const cardLeft = index % 2 === 0;
@@ -245,12 +270,23 @@ function VineEntry({ win, index, count, onDelete }: {
         className={`col-start-2 row-start-1 py-3 ${cardLeft ? "lg:col-start-1" : "lg:col-start-3"}`}
       >
         <div className={`space-y-3 ${CARD}`}>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e9f0e2] px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-[#2b4a27]">
               <CategoryIcon category={win.category} />
               {label}
             </span>
-            <DeleteWinDialog winText={win.reflection} onConfirm={onDelete} />
+            <div className="flex items-center">
+              {onEdit && (
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  className={"cursor-pointer min-h-9 rounded-full px-3 text-sm font-semibold text-[#2b4a27] underline underline-offset-[3px] " + FOCUS}
+                >
+                  Edit<span className="sr-only"> win: {win.reflection}</span>
+                </button>
+              )}
+              <DeleteWinDialog winText={win.reflection} onConfirm={onDelete} />
+            </div>
           </div>
           {win.photoUrl && (
             <img src={win.photoUrl} alt="" className="max-h-60 w-full rounded-[14px] object-cover" />

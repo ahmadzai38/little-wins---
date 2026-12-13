@@ -5,6 +5,7 @@ import {
   fail,
   initialTimelineState,
   removeWin,
+  replaceWin,
   succeed,
   type TimelineWin,
 } from "../../apps/web/components/timeline-state";
@@ -14,6 +15,8 @@ const win: TimelineWin = {
   reflection: "Ran 5k",
   category: "FITNESS",
   photoUrl: null,
+  latitude: null,
+  longitude: null,
   createdAt: "2026-10-01T12:00:00.000Z",
 };
 
@@ -84,6 +87,15 @@ describe("timeline state", () => {
     expect(succeed(replaced, first.requestId, [win])).toBe(replaced);
     expect(fail(replaced, first.requestId)).toBe(replaced);
     expect(succeed(replaced, replaced.requestId, [])).toMatchObject({ status: "success", wins: [] });
+  });
+
+  it("updates the same card in place and applies the active category filter", () => {
+    const earlier = { ...win, id: "w2", reflection: "Walked to work" };
+    const loaded = succeed(begin(initialTimelineState), 1, [win, earlier]);
+    const edited = { ...win, category: "PERSONAL", reflection: "Ran a 10k", latitude: 40, longitude: -74 };
+
+    expect(replaceWin(loaded, edited, "")).toMatchObject({ wins: [edited, earlier] });
+    expect(replaceWin(loaded, edited, "FITNESS")).toMatchObject({ wins: [earlier] });
   });
 
   it("removes a deleted win from a loaded list and nothing else", () => {

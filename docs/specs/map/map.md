@@ -26,7 +26,7 @@ at a glance which parts of life the wins came from, and where.
 - The page loads the user's wins from `GET /api/wins` and plots every win
   that has a location as a dot at its latitude and longitude. Wins without a
   location are not plotted (location is optional; see
-  [create](../wins/create.md)).
+  [create](../wins/create.md)). It reads saved [edits](../wins/edit.md) when opened again.
 - **Dots:** 16px circles on 44px interaction targets, colored by category
   with a 2px white ring and a
   soft shadow so they stand out on any map background: Fitness yellow
@@ -48,7 +48,7 @@ at a glance which parts of life the wins came from, and where.
   trapped by the map); zoom uses the +/− buttons, double-click, or pinch.
 - **View:** the map fits all dots on load. With one dot it centers on it at a
   city-level zoom. With no plotted wins it shows a world view with the
-  message "No wins with a location yet" and a link to `/timeline` to log one.
+  message "No wins with a location yet" and a link to `/timeline`.
 - **Count note:** when some wins have no mappable location, a note below the
   map and list says
   so, e.g. "3 of your 10 wins have no mappable location."

@@ -36,11 +36,12 @@ export const GENERIC_SAVE_ERROR = "Couldn't save your win. Please try again.";
 
 // status is null for a network failure. Raw error text never reaches the UI
 // except the server's own `error.message` on a 400.
-export function errorMessageFor(status: number | null, body: unknown): string {
-  if (status === 401) return "Please sign in to log a win.";
+export function errorMessageFor(status: number | null, body: unknown, mode: "create" | "edit" = "create"): string {
+  if (status === 401) return mode === "edit" ? "Please sign in to edit this win." : "Please sign in to log a win.";
+  if (status === 404 && mode === "edit") return "This win is no longer available.";
   if (status === 400) {
     const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
     if (typeof message === "string" && message.length > 0) return message;
   }
-  return GENERIC_SAVE_ERROR;
+  return mode === "edit" ? "Couldn't save your changes. Please try again." : GENERIC_SAVE_ERROR;
 }

@@ -8,6 +8,8 @@ export type TimelineWin = {
   reflection: string;
   category: string;
   photoUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
   createdAt: string;
 };
 
@@ -45,6 +47,13 @@ export function fail(state: TimelineState, requestId: number): TimelineState {
 export function cancel(state: TimelineState): TimelineState {
   if (state.status !== "loading") return state;
   return { status: "idle", requestId: state.requestId + 1 };
+}
+
+// Replace the card at its current position, or drop it if its category changed.
+export function replaceWin(state: TimelineState, win: TimelineWin, category: string): TimelineState {
+  if (category && win.category !== category) return removeWin(state, win.id);
+  if (state.status !== "success" || !state.wins.some((entry) => entry.id === win.id)) return state;
+  return { ...state, wins: state.wins.map((entry) => entry.id === win.id ? win : entry) };
 }
 
 // Drops a deleted win from a loaded list; any other state is left as is.
