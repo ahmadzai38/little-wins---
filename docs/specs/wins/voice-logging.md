@@ -13,7 +13,8 @@ recording can be the whole reflection or accompany a short written reflection.
 - `apps/web/components/LogWinDialog.tsx` offers recording inside
   [Log a win](create.md#log-a-win-dialog).
 - The existing wins creation API accepts a recording with the form details.
-  `GET /api/wins/:id/audio` serves the audio to the win's owner.
+  `GET /api/wins/:id/audio` serves the audio to the win's owner and to friends
+  who accepted a [collaboration](collaboration.md) on it.
 - `packages/domain` validates voice wins and scopes their reads and writes.
   `packages/services` stores audio in the private Azure attachments container.
 - `apps/web/components/Timeline.tsx` plays recordings on saved win cards.

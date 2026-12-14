@@ -35,6 +35,8 @@ the Timeline while keeping the original win and its photo.
 - The API uses verified session identity and the existing mutation origin check.
   A signed-out request returns 401. A rejected origin returns 403. A foreign,
   deleted, or unknown win returns the same 404 on an otherwise valid request.
+  Only the poster edits a [shared win](collaboration.md); a collaborator gets
+  the same 404 and sees no Edit button.
 - The API atomically updates the editable fields on the owner-scoped row and
   returns 200 with the public win. The original ID, creation date, and photo
   still belong to that row. Changes are visible on the Timeline with its

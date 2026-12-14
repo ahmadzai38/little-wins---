@@ -36,9 +36,11 @@ server fails it says so and lets the user try again.
   ordered list along a vertical vine. Each entry has a node on the vine, a
   short branch to its card, and a card with the category (icon and label), the
   photo when `photoUrl` is set (empty `alt`; the reflection carries the
-  meaning), the reflection, the created date in the viewer's locale, and
-  Edit and Delete buttons. A [voice win](voice-logging.md) includes a playback
-  control and uses “Voice win” as its label when the caption is empty.
+  meaning), the reflection, a "with Name" line on
+  [shared wins](collaboration.md), the created date in the viewer's locale,
+  and Edit and Delete buttons on wins the user posted (a friend's shared win
+  has neither). A [voice win](voice-logging.md) includes a playback control
+  and uses “Voice win” as its label when the caption is empty.
   - From 1024px wide, cards alternate left and right of a central vine that
     sways toward each card, with the date as a pill on the opposite side.
     Below 1024px the vine runs down the left and every card sits to its right,

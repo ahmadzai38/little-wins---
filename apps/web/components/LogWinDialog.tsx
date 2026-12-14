@@ -16,6 +16,11 @@ import { useVoiceRecording } from "./useVoiceRecording";
 import VoiceRecorder from "./VoiceRecorder";
 
 type LocationState = "idle" | "locating" | "granted" | "error";
+type Friend = { id: string; name: string };
+type FriendsLoad = { status: "idle" } | { status: "loading" } | { status: "error" } | { status: "success"; friends: Friend[] };
+
+// docs/specs/wins/collaboration.md
+const MAX_TAGS = 5;
 
 // A Mac's first fix can take well over 10 s; give it time before reporting a timeout.
 const LOCATION_OPTIONS: PositionOptions = { timeout: 30_000, maximumAge: 60_000 };
@@ -63,6 +68,8 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
   const [uploadError, setUploadError] = useState<{ rejection?: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const [friendsLoad, setFriendsLoad] = useState<FriendsLoad>({ status: "idle" });
+  const [tags, setTags] = useState<string[]>([]);
   const showPhotoRecovery = uploadError !== null;
   const locationFallback = editingId && draft.location
     ? "You can keep the selected location."
@@ -90,6 +97,18 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
   const errors = validateDraft(draft, hasSavedAudio || Boolean(voice.clip));
   const shown = (field: LogWinField) => (touched[field] ? errors[field] : undefined);
 
+  async function loadFriends() {
+    setFriendsLoad({ status: "loading" });
+    try {
+      const response = await fetch("/api/friends", { cache: "no-store" });
+      const body = response.ok ? await response.json() : null;
+      if (!Array.isArray(body?.friends)) throw new Error("Couldn't load friends");
+      setFriendsLoad({ status: "success", friends: body.friends });
+    } catch {
+      setFriendsLoad({ status: "error" });
+    }
+  }
+
   function open(win?: TimelineWin) {
     setStatus("");
     if (win) {
@@ -104,6 +123,13 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
       });
     }
     dialogRef.current?.showModal();
+    if (!win) void loadFriends(); // fresh each time: friendships change between opens
+  }
+
+  function toggleTag(id: string) {
+    setTags((current) => current.includes(id) ? current.filter((t) => t !== id)
+      : current.length < MAX_TAGS ? [...current, id] : current);
+    setSubmitError(null);
   }
 
   useImperativeHandle(ref, () => ({ open }));
@@ -125,6 +151,7 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
     setPhoto(null);
     setSavedWin(null);
     setUploadError(null);
+    setTags([]);
     locateRequestRef.current += 1; // a late geolocation answer must not refill the reset draft
     if (savedRef.current) {
       savedRef.current = false;
@@ -238,7 +265,8 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
       let request: RequestInit = {
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fields),
+        // Tags only apply to new typed wins (docs/specs/wins/collaboration.md).
+        body: JSON.stringify(!editingId && tags.length > 0 ? { ...fields, tags } : fields),
       };
       if (voice.clip) {
         const form = new FormData();
@@ -494,6 +522,57 @@ export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
                   </p>
                 )}
               </div>
+
+              {/* Not offered when editing or for voice wins. */}
+              {!onEdited && !voice.clip && <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
+                  Tag friends · optional
+                </legend>
+                {friendsLoad.status === "loading" || friendsLoad.status === "idle" ? (
+                  <p role="status" className="text-[13px] text-[#556251]">Loading friends…</p>
+                ) : friendsLoad.status === "error" ? (
+                  <p className="flex flex-wrap items-center gap-2 text-[13px] text-[#556251]">
+                    Couldn&apos;t load your friends.
+                    <button type="button" onClick={() => void loadFriends()} className="cursor-pointer min-h-9 font-semibold text-[#2b4a27] underline underline-offset-[3px]">
+                      Retry
+                    </button>
+                  </p>
+                ) : friendsLoad.friends.length === 0 ? (
+                  <p className="text-[13px] text-[#556251]">
+                    Add friends on the <a href="/friends" className="font-semibold text-[#2b4a27] underline underline-offset-[3px]">Friends page</a> to tag them.
+                  </p>
+                ) : (
+                  <>
+                    <ul className="flex flex-wrap gap-2">
+                      {friendsLoad.friends.map((friend) => {
+                        const checked = tags.includes(friend.id);
+                        const full = !checked && tags.length >= MAX_TAGS;
+                        return (
+                          <li key={friend.id}>
+                            <label
+                              className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-[15px] font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#2b4a27] ${
+                                checked ? "border-[#2b4a27] bg-[#2b4a27] text-white" : "border-[#5e6b5a]/60 bg-[#e9f0e2] text-[#2b4a27]"
+                              } ${full ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="sr-only"
+                                checked={checked}
+                                disabled={full}
+                                onChange={() => toggleTag(friend.id)}
+                              />
+                              {friend.name}
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="text-[13px] text-[#556251]">
+                      {tags.length === MAX_TAGS ? `Up to ${MAX_TAGS} friends.` : "They'll be asked to accept the collaboration."}
+                    </p>
+                  </>
+                )}
+              </fieldset>}
 
               {submitError && (
                 <p role="alert" className="text-sm text-red-600">

@@ -12,6 +12,10 @@ export type TimelineWin = {
   latitude: number | null;
   longitude: number | null;
   createdAt: string;
+  // Shared wins (docs/specs/wins/collaboration.md): false when a friend posted it.
+  mine?: boolean;
+  // Everyone else who shares the win, by display name.
+  with?: string[];
 };
 
 export type TimelineState =
