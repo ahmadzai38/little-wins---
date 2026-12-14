@@ -2,6 +2,7 @@ import { AuthUnavailableError, currentUserId } from "@project/auth";
 import { mutationOriginAllowed } from "#auth/http";
 import { categorySchema, listWins, CreateWin, createWin, NotFriendsError } from "@project/domain";
 import { log } from "@project/log";
+import { postVoiceWin } from "./voice-win";
 
 function errorResponse(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status });
@@ -37,6 +38,10 @@ export async function POST(request: Request) {
     }
 
     if (!mutationOriginAllowed(request)) return errorResponse(403, "BAD_ORIGIN", "Request origin is not allowed");
+
+    if (request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data;")) {
+      return await postVoiceWin(request, userId);
+    }
 
     let body: unknown;
     try {

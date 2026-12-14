@@ -1,12 +1,12 @@
 ---
 type: feature
 ---
-# The timeline screen shows, logs, filters, and deletes the user's wins along a vine
+# The Timeline shows, logs, filters, edits, and deletes the user's wins along a vine
 
 ## Why
 Users scroll back through their wins, newest first, to see progress over
 time, and do everything about a win from that one screen: log a new one,
-narrow to a category, or delete one. The screen never pretends: while data is
+narrow to a category, edit a saved win, or delete one. The screen never pretends: while data is
 loading it says so, when there is nothing it offers a next step, and when the
 server fails it says so and lets the user try again.
 
@@ -15,7 +15,7 @@ server fails it says so and lets the user try again.
   [Log a Win dialog](create.md#log-a-win-dialog),
   [category filter](category-filter.md), and the timeline, wired together.
 - `apps/web/components/Timeline.tsx` — client component; the vine list, its
-  async states, and per-card [delete](delete.md).
+  async states, and per-card [edit](edit.md) and [delete](delete.md).
 - `apps/web/components/timeline-state.ts` — pure state transitions for the
   fetch lifecycle and removal (no React).
 - `tests/unit/timeline-state.test.ts` — transition tests.
@@ -38,8 +38,9 @@ server fails it says so and lets the user try again.
   photo when `photoUrl` is set (empty `alt`; the reflection carries the
   meaning), the reflection, a "with Name" line on
   [shared wins](collaboration.md), the created date in the viewer's locale,
-  and a Delete button on wins the user posted (a friend's shared win has
-  none).
+  and Edit and Delete buttons on wins the user posted (a friend's shared win
+  has neither). A [voice win](voice-logging.md) includes a playback control
+  and uses “Voice win” as its label when the caption is empty.
   - From 1024px wide, cards alternate left and right of a central vine that
     sways toward each card, with the date as a pill on the opposite side.
     Below 1024px the vine runs down the left and every card sits to its right,
@@ -64,6 +65,9 @@ server fails it says so and lets the user try again.
 - **Logging:** the screen's "Log a win" button and the empty state open the
   same dialog. When the dialog closes after a win was saved (with or without
   its photo), the timeline refetches with the current category kept.
+- **Editing:** Edit opens the saved win's details. On success, the Timeline
+  updates the card or removes it from the current filter if its category changes.
+  See [Edit a win](edit.md).
 - **Deleting:** each card's Delete opens the confirmation dialog. On a 204 —
   or a 404, meaning the win is already gone — the card is removed, "Win
   deleted." is announced, and focus moves to the timeline region. Any other
@@ -122,7 +126,6 @@ server fails it says so and lets the user try again.
   [list.md](list.md)).
 
 ## Out of scope
-- Editing a win.
 - Infinite scroll or pagination.
 - [Map](../map/map.md) has its own spec.
 - [Profile](../profile/profile.md) has its own spec.

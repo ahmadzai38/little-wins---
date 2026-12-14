@@ -50,11 +50,15 @@ function context(id: string) {
   return { params: Promise.resolve({ id }) };
 }
 
-function upload(id: string, photo = new File([png], "photo.png", { type: "image/png" }), requestOrigin = origin) {
-  const body = new FormData();
-  body.set("photo", photo);
+async function upload(id: string, photo = new File([png], "photo.png", { type: "image/png" }), requestOrigin = origin) {
+  const form = new FormData();
+  form.set("photo", photo);
+  // Serialize first so cancelling an oversized request cannot interrupt Node's FormData encoder.
+  const multipart = new Response(form);
   return photos.PUT(new Request(`${origin}/api/wins/${id}/photo`, {
-    method: "PUT", headers: { Origin: requestOrigin }, body,
+    method: "PUT",
+    headers: { Origin: requestOrigin, "Content-Type": multipart.headers.get("content-type")! },
+    body: await multipart.arrayBuffer(),
   }), context(id));
 }
 

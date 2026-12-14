@@ -25,7 +25,7 @@ export default function WinsScreen() {
       <div className="max-w-xs">
         <CategoryFilter value={category} onChange={setCategory} />
       </div>
-      <Timeline category={category} refreshKey={refreshKey} onLogWin={() => logWin.current?.open()} />
+      <Timeline category={category} refreshKey={refreshKey} onLogWin={() => logWin.current?.open()} editable />
     </div>
   );
 }

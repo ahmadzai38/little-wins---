@@ -116,10 +116,12 @@ On `/timeline` the dialog is opened by its own "Log a win" button or by the time
 `LogWinDialog` renders a **Log a win** button. Pressing it opens a modal dialog (native `<dialog>`, `showModal()`) that holds the form for `POST /api/wins`. The dialog is named by its heading (`aria-labelledby`), focus moves to the Reflection field on open, Tab cycles inside it only, and Escape or **Cancel** closes it and returns focus to the trigger.
 
 The form requires **Reflection** (textarea, 1–500 characters after trimming), **Category** (select: Fitness, Academic, Career, Personal), and optionally **Location** (labelled "Location · optional", set by an "Add location" button that calls `navigator.geolocation.getCurrentPosition`). Location is never requested until the user presses that button. Once set, the button is replaced by a "Location added" card with "Update location" and "Remove location" actions. A location failure shows its message and "Try again" but never blocks saving. The optional **Photo** picker accepts one image and shows a preview.
+[Voice logging](voice-logging.md) saves a recording with the win. A recording
+makes the written reflection optional.
 
 The reflection character counter sits below the textarea, aligned right, so it never overlaps entered text.
 
-Submit is blocked until reflection and category are valid. Reflection and category errors appear only on submit. Errors are linked to their field with `aria-describedby`, and the first invalid field receives focus on a blocked submit.
+Submit is blocked until the category and either a written reflection or a voice recording are valid. Reflection and category errors appear only on submit. Errors are linked to their field with `aria-describedby`, and the first invalid field receives focus on a blocked submit.
 
 **Save** sends `{ reflection, category }` as JSON, plus `latitude` and `longitude` when a location was added. After
 `201`, the dialog uses the returned win ID to upload the selected file, if any.

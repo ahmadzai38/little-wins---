@@ -2,10 +2,10 @@
 // The lower(email) uniqueness index is defined in append-only migration SQL.
 
 generator client {
-  provider        = "prisma-client-js"
-  engineType      = "library"
-  previewFeatures = ["driverAdapters"]
-  output          = "../src/generated/prisma"
+  provider   = "prisma-client"
+  // The database client always uses a driver adapter, so deployments can omit the native engine.
+  engineType = "client"
+  output     = "../src/generated/database"
 }
 
 datasource db {
@@ -95,6 +95,7 @@ model Win {
   id         String   @id @default(uuid())
   photoUrl   String?
   photoBlobKey String?
+  audioBlobKey String?
   reflection String
   category   Category
   latitude   Float?
@@ -119,7 +120,7 @@ enum CollaborationStatus {
 }
 
 // One row per pair of users (unordered uniqueness is an expression index in
-// migration 0006). PENDING is a request; ACCEPTED is the friendship.
+// migration 0007). PENDING is a request; ACCEPTED is the friendship.
 model FriendRequest {
   id          String              @id @default(uuid())
   fromUserId  String

@@ -43,6 +43,18 @@ describe("shapeMapData", () => {
     expect(data.unplacedCount).toBe(2);
   });
 
+  it("plots zero coordinates and skips invalid or partial locations", () => {
+    const data = shapeMapData([
+      win("zero", "PERSONAL", 0, 0),
+      win("latitude", "FITNESS", 91, 1),
+      win("longitude", "FITNESS", 1, -181),
+      win("partial", "FITNESS", null, 1),
+    ]);
+
+    expect(data).toMatchObject({ placedCount: 1, unplacedCount: 3 });
+    expect(data.spots[0].wins.map((entry) => entry.id)).toEqual(["zero"]);
+  });
+
   it("handles no wins", () => {
     expect(shapeMapData([])).toMatchObject({ spots: [], placedCount: 0, unplacedCount: 0 });
   });

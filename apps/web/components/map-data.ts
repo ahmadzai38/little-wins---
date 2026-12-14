@@ -5,6 +5,7 @@ import { CATEGORY_COLORS, CATEGORY_ORDER, isCategory, type Category } from "./ca
 export type MapWin = {
   id: string;
   reflection: string;
+  audioUrl?: string | null;
   category: string;
   createdAt: string;
   latitude: number | null;
@@ -24,13 +25,13 @@ export type MapData = {
 
 function isPlaced(win: MapWin): win is PlacedWin {
   return (
-    typeof win.latitude === "number" && Number.isFinite(win.latitude) &&
-    typeof win.longitude === "number" && Number.isFinite(win.longitude) &&
+    typeof win.latitude === "number" && Math.abs(win.latitude) <= 90 &&
+    typeof win.longitude === "number" && Math.abs(win.longitude) <= 180 &&
     isCategory(win.category)
   );
 }
 
-// Wins within ~1 m (5 decimal places) share one dot so none hides under another.
+// Coordinates that round to the same five decimal places share one dot.
 function spotKey(win: PlacedWin) {
   return `${win.latitude.toFixed(5)},${win.longitude.toFixed(5)}`;
 }
@@ -42,12 +43,13 @@ export function shapeMapData(wins: MapWin[]): MapData {
 
   for (const win of wins) {
     if (!isPlaced(win)) continue;
+    const displayedWin = win.audioUrl && !win.reflection ? { ...win, reflection: "Voice win" } : win;
     placedCount += 1;
     counts[win.category] += 1;
     const key = spotKey(win);
     const spot = spots.get(key);
-    if (spot) spot.wins.push(win);
-    else spots.set(key, { key, latitude: win.latitude, longitude: win.longitude, wins: [win] });
+    if (spot) spot.wins.push(displayedWin);
+    else spots.set(key, { key, latitude: win.latitude, longitude: win.longitude, wins: [displayedWin] });
   }
 
   return { spots: [...spots.values()], placedCount, unplacedCount: wins.length - placedCount, counts };

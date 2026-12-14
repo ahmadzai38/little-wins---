@@ -22,22 +22,22 @@ and the profile shows how many wins were shared.
 - `packages/db/prisma/` — `WinCollaborator` model and its migration.
 
 ## Behavior
-- **Tagging.** When logging a win, the user can tag up to 5 of their
-  friends. Tags are optional. Tagging someone who isn't a friend returns 400
+- **Tagging.** When logging a typed win, the user can tag up to 5 of their
+  friends. The picker isn't offered for voice wins or when editing. Tags are optional. Tagging someone who isn't a friend returns 400
   ("You can only tag friends"). The win and its invites are written in one
   transaction.
 - **Invites.** Each tagged friend gets a collaboration invite in their
   Requests inbox showing who posted it, the category, the reflection, and the
   date, with Accept and Decline. Invites count toward the sidebar badge.
 - **Accept.** The win appears on the collaborator's timeline and map too,
-  with its photo and location. On both people's timelines the card says
+  with its photo, voice recording, and location. On both people's timelines the card says
   "with Name" for each accepted collaborator (the poster sees collaborators;
   a collaborator sees the poster and any other accepted collaborators).
 - **Decline.** The win stays only on the poster's timeline. The poster is not
   notified; the decliner is simply never listed on the win.
 - **Pending.** Until a tagged friend responds, the win shows only on the
   poster's timeline, with no "with" line for that friend.
-- **Ownership.** Only the poster can delete the win. Deleting it removes it
+- **Ownership.** Only the poster can edit or delete the win. Deleting it removes it
   from every collaborator's timeline and cancels pending invites. A
   collaborator can't edit or delete it.
 - **Profile stats.** Each user's profile shows:
@@ -83,7 +83,7 @@ and the profile shows how many wins were shared.
   on each profile.
 
 ## Out of scope
-- Adding or removing tags after the win is posted.
+- Adding or removing tags after the win is posted, or tagging voice wins.
 - A collaborator leaving a shared win.
 - Telling the poster who declined.
 - Comments or reactions on shared wins.

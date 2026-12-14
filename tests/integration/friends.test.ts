@@ -29,6 +29,7 @@ type Routes = {
   wins: typeof import("../../apps/web/app/api/wins/route");
   win: typeof import("../../apps/web/app/api/wins/[id]/route");
   photo: typeof import("../../apps/web/app/api/wins/[id]/photo/route");
+  audio: typeof import("../../apps/web/app/api/wins/[id]/audio/route");
 };
 let r: Routes;
 let prisma: typeof import("../../packages/db/src/index").prisma;
@@ -52,6 +53,7 @@ beforeAll(async () => {
     wins: await import("../../apps/web/app/api/wins/route"),
     win: await import("../../apps/web/app/api/wins/[id]/route"),
     photo: await import("../../apps/web/app/api/wins/[id]/photo/route"),
+    audio: await import("../../apps/web/app/api/wins/[id]/audio/route"),
   };
 }, 30_000);
 
@@ -258,6 +260,37 @@ describe("collaboration", () => {
     expect((await photoAs(ben)).status).toBe(200);
     expect((await photoAs(cara)).status).toBe(404);
     expect((await photoAs(dan)).status).toBe(404);
+  });
+
+  it("lets only the poster edit a shared win", async () => {
+    const { win } = await (await logWin(ana, { tags: [ben] })).json();
+    await answerInvite(ben, win.id, "accept");
+    const patch = (userId: string) => {
+      as(userId);
+      return r.win.PATCH(new Request(`${origin}/api/wins/${win.id}`, {
+        method: "PATCH", headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ reflection: "Changed", category: "CAREER", latitude: null, longitude: null }),
+      }), params({ id: win.id }));
+    };
+    expect((await patch(ben)).status).toBe(404);
+    const edited = await patch(ana);
+    expect(edited.status).toBe(200);
+    expect((await edited.json()).win).toMatchObject({ reflection: "Changed", mine: true, with: ["Ben"] });
+  });
+
+  it("plays a voice recording for accepted collaborators only", async () => {
+    const { win } = await (await logWin(ana, { tags: [ben, cara] })).json();
+    await prisma.win.update({ where: { id: win.id }, data: { audioBlobKey: "audio/a.webm" } });
+    mocks.downloadAttachment.mockResolvedValue({ data: new Uint8Array([1]), contentType: "audio/webm" });
+    const audioAs = (userId: string) => {
+      as(userId);
+      return r.audio.GET(get(`/api/wins/${win.id}/audio`), params({ id: win.id }));
+    };
+    expect((await audioAs(ben)).status).toBe(404); // pending
+    await answerInvite(ben, win.id, "accept");
+    await answerInvite(cara, win.id, "decline");
+    expect((await audioAs(ben)).status).toBe(200);
+    expect((await audioAs(cara)).status).toBe(404);
   });
 
   it("returns 404 when someone else answers an invite", async () => {

@@ -19,6 +19,8 @@ plus wins they accepted a [collaboration](collaboration.md) on. Each win has
 `mine` (whether they posted it) and `with` (display names of everyone else
 who shares it).
 Optional `category` must be `FITNESS`, `ACADEMIC`, `CAREER`, or `PERSONAL`.
+A [voice win](voice-logging.md) includes its private playback route in `audioUrl`.
+Other wins return `audioUrl: null`.
 Errors use `{ error: { code, message } }`.
 
 ## Examples

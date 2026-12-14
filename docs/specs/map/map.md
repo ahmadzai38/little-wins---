@@ -1,7 +1,7 @@
 ---
 type: feature
 ---
-# The map shows where the user's wins happened, one colored dot per win
+# The map shows where the user's wins happened
 
 ## Why
 Seeing wins spread across real places — campus, the gym, home, a trip —
@@ -26,39 +26,46 @@ at a glance which parts of life the wins came from, and where.
 - The page loads the user's wins from `GET /api/wins` and plots every win
   that has a location as a dot at its latitude and longitude. Wins without a
   location are not plotted (location is optional; see
-  [create](../wins/create.md)).
-- **Dots:** 16px circles colored by category, with a 2px white ring and a
+  [create](../wins/create.md)). It reads saved [edits](../wins/edit.md) when opened again.
+- **Dots:** 16px circles on 44px interaction targets, colored by category
+  with a 2px white ring and a
   soft shadow so they stand out on any map background: Fitness yellow
   `#f2a600`, Academic pink `#ee7fac`, Career green `#008a17`, Personal violet
   `#6a4ce2`.
-- **Same spot:** wins within about a metre of each other share one dot, so
+- **Same spot:** wins whose coordinates round to the same five decimal places
+  share one dot, so
   none hides under another. The dot shows how many wins it holds, is split
   into equal slices by their categories when they differ, and its popup lists
   every win there.
-- **Legend:** the four categories with their color and how many plotted wins
+- **Legend:** the map header counts plotted wins and distinct spots. The legend
+  shows the four categories with their color and how many plotted wins
   each has.
 - **Popup:** clicking a dot, or focusing it with Tab and pressing Enter,
-  shows each win's category, reflection, and date. A dot's accessible name is
+  shows each win's category, reflection, and date. A [voice win](../wins/voice-logging.md)
+  with an empty caption is labelled “Voice win”. Keyboard focus is visible.
+  A dot's accessible name is
   "Category: reflection", or "N wins at this spot".
 - The page does not zoom on scroll-wheel (so scrolling the page never gets
   trapped by the map); zoom uses the +/− buttons, double-click, or pinch.
 - **View:** the map fits all dots on load. With one dot it centers on it at a
   city-level zoom. With no plotted wins it shows a world view with the
-  message "No wins with a location yet" and a link to `/timeline` to log one.
-- **Count note:** when some wins have no location, a line under the map says
-  so, e.g. "3 of your 10 wins have no location and aren't shown."
+  message "No wins with a location yet" and a link to `/timeline`.
+- **Count note:** when some wins have no mappable location, a note below the
+  map and list says
+  so, e.g. "3 of your 10 wins have no mappable location."
 - **List alternative:** below the map, a list of the plotted wins (category,
   reflection, date) gives the same information without the map, for
   keyboard and screen-reader users.
 - **Async honesty** ([web.md](../web.md)): skeleton while loading, an error
-  card with Retry on failure.
+  card with Retry on failure. When the basemap tiles fail to load, the page
+  announces that tiles are unavailable and keeps the plotted wins list readable.
 
 ## Examples
 | State / input | Behavior |
 |---|---|
 | 5 wins, all with location, two categories | 5 dots in two colors; legend counts match; map fits all 5 |
 | 2 wins at the same spot, Fitness and Personal | One dot split yellow/violet with a "2" badge; popup lists both |
-| 10 wins, 3 without location | 7 dots; "3 of your 10 wins have no location and aren't shown." |
+| 10 wins, 3 without location | 7 dots; "3 of your 10 wins have no mappable location." |
 | 1 win with location | Map centered on that dot at city zoom |
 | No wins with location | World view; "No wins with a location yet" with a link to log one |
 | Click a Career dot | Popup: "Career", the reflection, the date |
@@ -67,12 +74,14 @@ at a glance which parts of life the wins came from, and where.
 
 ## Verify
 - `pnpm test`, `pnpm typecheck`, and `pnpm build` pass; unit tests cover
-  which wins are plotted, the "no location" count, and the category → color
+  which wins are plotted, the count of wins without a mappable location, and the category → color
   mapping (every category has a color).
 - Signed in with wins in several places and categories: dots appear in the
   right places and colors, the legend counts match, popups open by click and
   by keyboard, and the list alternative matches the dots.
 - Check at 375px wide: the map fills the width and the legend wraps.
+- Block the tile request and check that the status and wins list are visible.
+- Check signed-out redirect and that a separate account cannot see the wins.
 
 ## Constraints & decisions
 - **Map rendering:** Leaflet 1.9 with OpenStreetMap raster tiles — small,

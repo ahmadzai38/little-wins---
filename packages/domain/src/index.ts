@@ -37,18 +37,20 @@ const winInclude = {
 
 type WinRow = Prisma.WinGetPayload<{ include: typeof winInclude }>;
 
-// Only photos uploaded through the photo route are shown. The legacy `photoUrl`
-// column is never echoed, so no client-chosen external URL reaches the timeline.
-// `with` names everyone else who shares the win; `mine` says who posted it.
+// Derive private attachment URLs from the win ID and keep storage keys server-side.
+// The legacy `photoUrl` column is never echoed. `with` names everyone else who
+// shares the win; `mine` says whether the viewer posted it.
 function publicWin(win: WinRow, viewerId: string) {
-  const { photoBlobKey, photoUrl: _legacy, user, collaborators, userId, ...rest } = win;
+  const { photoBlobKey, audioBlobKey, photoUrl: _legacy, user, collaborators, userId, ...rest } = win;
   const people = [user, ...collaborators.map((c) => c.user)].filter((p) => p.id !== viewerId);
+  const url = `/api/wins/${encodeURIComponent(win.id)}`;
   return {
     ...rest,
     userId,
     mine: userId === viewerId,
     with: people.map((p) => displayName(p.name)),
-    photoUrl: photoBlobKey ? `/api/wins/${encodeURIComponent(win.id)}/photo` : null,
+    photoUrl: photoBlobKey ? `${url}/photo` : null,
+    audioUrl: audioBlobKey ? `${url}/audio` : null,
   };
 }
 
@@ -82,6 +84,13 @@ export async function getWinPhoto(input: { userId: string; id: string }) {
   });
 }
 
+export async function getWinAudio(input: { userId: string; id: string }) {
+  return prisma.win.findFirst({
+    where: { id: input.id, ...visibleTo(input.userId) },
+    select: { audioBlobKey: true },
+  });
+}
+
 export async function attachWinPhoto(input: { userId: string; id: string; photoBlobKey: string }) {
   const result = await prisma.win.updateMany({
     where: { id: input.id, userId: input.userId, photoBlobKey: null },
@@ -90,19 +99,38 @@ export async function attachWinPhoto(input: { userId: string; id: string; photoB
   return result.count === 1;
 }
 
-export const CreateWin = z.object({
-  reflection: z.string().trim().min(1, "Reflection is required").max(500, "Keep it under 500 characters"),
+const winFields = z.object({
+  reflection: z.string().trim().max(500, "Keep it under 500 characters"),
   category: categorySchema,
-  // Location is optional: both coordinates or neither (null counts as absent).
-  latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullish(),
-  longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullish(),
-  // Friends to invite as collaborators (docs/specs/wins/collaboration.md).
-  tags: z.array(z.string().min(1).max(100)).max(5, "Tag up to 5 friends")
-    .refine((ids) => new Set(ids).size === ids.length, "Tag each friend once").optional(),
-}).refine((win) => (win.latitude == null) === (win.longitude == null), {
+  latitude: z.number().min(-90, "Latitude must be between -90 and 90").max(90, "Latitude must be between -90 and 90").nullable(),
+  longitude: z.number().min(-180, "Longitude must be between -180 and 180").max(180, "Longitude must be between -180 and 180").nullable(),
+});
+
+function hasLocationPair({ latitude, longitude }: { latitude?: number | null; longitude?: number | null }) {
+  return (latitude == null) === (longitude == null);
+}
+
+const locationPairError = {
   message: "Send both latitude and longitude, or neither",
   path: ["longitude"],
-});
+};
+
+const newWinFields = winFields.partial({ latitude: true, longitude: true });
+
+export const CreateWin = newWinFields
+  .extend({
+    reflection: winFields.shape.reflection.min(1, "Reflection is required"),
+    // Friends to invite as collaborators (docs/specs/wins/collaboration.md).
+    tags: z.array(z.string().min(1).max(100)).max(5, "Tag up to 5 friends")
+      .refine((ids) => new Set(ids).size === ids.length, "Tag each friend once").optional(),
+  })
+  .refine(hasLocationPair, locationPairError);
+
+export const CreateVoiceWin = newWinFields.extend({ submissionId: z.string().uuid() })
+  .strict()
+  .refine(hasLocationPair, locationPairError);
+
+export const EditWin = winFields.strict().refine(hasLocationPair, locationPairError);
 
 export type CreateWinInput = z.infer<typeof CreateWin>;
 
@@ -129,6 +157,34 @@ export async function createWin(input: { userId: string } & CreateWinInput) {
     });
     return publicWin(win, input.userId);
   });
+}
+
+export async function createVoiceWin({
+  id, userId, audioBlobKey, reflection, category, latitude, longitude,
+}: { id: string; userId: string; audioBlobKey: string } & CreateWinInput) {
+  const [win] = await prisma.win.createManyAndReturn({
+    data: { id, userId, audioBlobKey, reflection, category, latitude, longitude },
+    skipDuplicates: true,
+  });
+  return win ? readWin(win.id, userId) : null;
+}
+
+// createManyAndReturn/updateManyAndReturn can't include relations; re-read the row.
+async function readWin(id: string, viewerId: string) {
+  const win = await prisma.win.findUnique({ where: { id }, include: winInclude });
+  return win && publicWin(win, viewerId);
+}
+
+// Only the poster can edit (docs/specs/wins/collaboration.md).
+export async function updateWin({ id, userId, reflection, category, latitude, longitude }: {
+  id: string;
+  userId: string;
+} & z.infer<typeof EditWin>) {
+  const [win] = await prisma.win.updateManyAndReturn({
+    where: { id, userId, ...(reflection ? {} : { audioBlobKey: { not: null } }) },
+    data: { reflection, category, latitude, longitude },
+  });
+  return win ? readWin(win.id, userId) : null;
 }
 
 export async function deleteWin(input: { userId: string; id: string }) {

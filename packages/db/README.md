@@ -57,7 +57,7 @@ environment:
 pnpm prisma:generate
 ```
 
-The generated client output goes to `src/generated/prisma/` (controlled by the
+The generated client output goes to `src/generated/database/` (controlled by the
 `output` field in `prisma/schema.prisma`). This directory is gitignored and
 regenerated on install.
 

@@ -11,6 +11,9 @@ import {
   type LogWinDraft,
   type LogWinField,
 } from "./logWinValidation";
+import type { TimelineWin } from "./timeline-state";
+import { useVoiceRecording } from "./useVoiceRecording";
+import VoiceRecorder from "./VoiceRecorder";
 
 type LocationState = "idle" | "locating" | "granted" | "error";
 type Friend = { id: string; name: string };
@@ -28,16 +31,18 @@ const NO_TOUCHED: Record<LogWinField, boolean> = {
   category: false,
 };
 
-export type LogWinDialogHandle = { open: () => void };
+export type LogWinDialogHandle = { open: (win?: TimelineWin) => void };
 
 type Props = {
   // Called once the dialog closes after a win was saved (photo uploaded or not).
   onLogged?: () => void;
+  // Omit the create trigger when the Timeline opens this instance for edits.
+  onEdited?: (win: TimelineWin) => void;
   // Lets another control, such as the timeline's empty state, open the dialog.
   ref?: Ref<LogWinDialogHandle>;
 };
 
-export default function LogWinDialog({ onLogged, ref }: Props) {
+export default function LogWinDialog({ onLogged, onEdited, ref }: Props) {
   const ids = useId();
   const savedRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -48,6 +53,9 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
   const uploadAlertRef = useRef<HTMLParagraphElement>(null);
   const submittingRef = useRef(false);
 
+  const voice = useVoiceRecording();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [hasSavedAudio, setHasSavedAudio] = useState(false);
   const [draft, setDraft] = useState<LogWinDraft>(EMPTY);
   const [touched, setTouched] = useState(NO_TOUCHED);
   const locateRequestRef = useRef(0);
@@ -63,6 +71,9 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
   const [friendsLoad, setFriendsLoad] = useState<FriendsLoad>({ status: "idle" });
   const [tags, setTags] = useState<string[]>([]);
   const showPhotoRecovery = uploadError !== null;
+  const locationFallback = editingId && draft.location
+    ? "You can keep the selected location."
+    : "You can save without a location.";
 
   // The control swaps between button and card; keep keyboard focus on whichever is rendered.
   useEffect(() => {
@@ -83,7 +94,7 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
     if (uploadError) uploadAlertRef.current?.focus();
   }, [uploadError]);
 
-  const errors = validateDraft(draft);
+  const errors = validateDraft(draft, hasSavedAudio || Boolean(voice.clip));
   const shown = (field: LogWinField) => (touched[field] ? errors[field] : undefined);
 
   async function loadFriends() {
@@ -98,10 +109,21 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
     }
   }
 
-  function open() {
+  function open(win?: TimelineWin) {
     setStatus("");
+    if (win) {
+      setEditingId(win.id);
+      setHasSavedAudio(Boolean(win.audioUrl));
+      setDraft({
+        reflection: win.reflection,
+        category: CATEGORIES.find((category) => category === win.category) ?? "",
+        location: win.latitude == null || win.longitude == null
+          ? null
+          : { latitude: win.latitude, longitude: win.longitude },
+      });
+    }
     dialogRef.current?.showModal();
-    void loadFriends(); // fresh each time: friendships change between opens
+    if (!win) void loadFriends(); // fresh each time: friendships change between opens
   }
 
   function toggleTag(id: string) {
@@ -113,11 +135,14 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
   useImperativeHandle(ref, () => ({ open }));
 
   function close() {
+    voice.reset();
     dialogRef.current?.close();
   }
 
   // Runs for Cancel, Escape and success alike: closing discards the draft.
   function reset() {
+    setEditingId(null);
+    setHasSavedAudio(false);
     setDraft(EMPTY);
     setTouched(NO_TOUCHED);
     setLocationState("idle");
@@ -141,7 +166,7 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
 
   function locate() {
     if (!navigator.geolocation) {
-      setLocationMessage("This browser can't share your location. You can save without one.");
+      setLocationMessage("This browser can't share your location. " + locationFallback);
       setLocationState("error");
       return;
     }
@@ -163,10 +188,10 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
         // Each cause needs a different fix, so say which one happened.
         setLocationMessage(
           failure.code === failure.PERMISSION_DENIED
-            ? "Location access is blocked. Allow it for this site and try again, or save without a location."
+            ? "Location access is blocked. Allow it for this site and try again. " + locationFallback
             : failure.code === failure.TIMEOUT
-              ? "Finding your location took too long. Try again, or save without a location."
-              : "Your device couldn't find your location. Check that Location Services is on for this browser in your system settings, or save without a location.",
+              ? "Finding your location took too long. Try again. " + locationFallback
+              : "Your device couldn't find your location. Check that Location Services is on for this browser in your system settings. " + locationFallback,
         );
         setLocationState("error");
       },
@@ -217,7 +242,8 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (submittingRef.current || savedWin) return;
+    if (submittingRef.current || savedWin || voice.phase !== "idle" ||
+      (editingId && locationState === "locating")) return;
 
     setTouched({ reflection: true, category: true });
     const invalid = firstInvalidField(errors);
@@ -230,17 +256,30 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
     setPending("saving");
     setSubmitError(null);
     try {
-      const response = await fetch("/api/wins", {
-        method: "POST",
+      const endpoint = editingId ? "/api/wins/" + encodeURIComponent(editingId) : "/api/wins";
+      const fields = {
+        reflection: draft.reflection,
+        category: draft.category,
+        ...(draft.location ?? (editingId ? { latitude: null, longitude: null } : {})),
+      };
+      let request: RequestInit = {
+        method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reflection: draft.reflection,
-          category: draft.category,
-          ...(draft.location ?? {}),
-          ...(tags.length > 0 ? { tags } : {}),
-        }),
-      });
-      if (response.status === 201) {
+        // Tags only apply to new typed wins (docs/specs/wins/collaboration.md).
+        body: JSON.stringify(!editingId && tags.length > 0 ? { ...fields, tags } : fields),
+      };
+      if (voice.clip) {
+        const form = new FormData();
+        form.set("details", JSON.stringify({ ...fields, submissionId: voice.clip.submissionId }));
+        form.set("audio", voice.clip.file);
+        request = { method: "POST", body: form };
+      }
+      const response = await fetch(endpoint, request);
+      if (editingId && response.status === 200) {
+        const { win }: { win: TimelineWin } = await response.json();
+        close();
+        onEdited?.(win);
+      } else if (!editingId && (response.status === 201 || (voice.clip && response.status === 200))) {
         savedRef.current = true;
         if (!photo) {
           finish();
@@ -257,10 +296,13 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
         }
       } else {
         const body = await response.json().catch(() => null);
-        setSubmitError(errorMessageFor(response.status, body));
+        const audioUnavailable = voice.clip && response.status === 503 && body?.error?.code === "STORAGE_UNAVAILABLE";
+        setSubmitError(audioUnavailable
+          ? "Voice storage is unavailable. Your recording is still here. Try saving again."
+          : errorMessageFor(response.status, body, editingId ? "edit" : "create"));
       }
     } catch {
-      setSubmitError(errorMessageFor(null, null));
+      setSubmitError(errorMessageFor(null, null, editingId ? "edit" : "create"));
     } finally {
       submittingRef.current = false;
       setPending(null);
@@ -272,13 +314,15 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={open}
-        className="cursor-pointer disabled:cursor-not-allowed inline-flex min-h-11 items-center gap-2 rounded-full bg-[#2f5a3c] px-4 text-[15px] font-bold text-white"
-      >
-        Log a win
-      </button>
+      {!onEdited && (
+        <button
+          type="button"
+          onClick={() => open()}
+          className="cursor-pointer disabled:cursor-not-allowed inline-flex min-h-11 items-center gap-2 rounded-full bg-[#2f5a3c] px-4 text-[15px] font-bold text-white"
+        >
+          Log a win
+        </button>
+      )}
       <p role="status" className="text-sm text-neutral-600">
         {status}
       </p>
@@ -289,66 +333,71 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
         onClose={reset}
         onCancel={(event) => {
           if (submittingRef.current) event.preventDefault();
-          else if (savedWin) setStatus("Win logged.");
+          else {
+            voice.reset();
+            if (savedWin) setStatus("Win logged.");
+          }
         }}
-        className="m-auto w-full max-w-lg rounded-[22px] bg-[#fdfdfb] p-7 text-[#1e2b1b] shadow-[0_30px_60px_-20px_rgba(30,43,27,0.35)] backdrop:bg-[#1e2b1b]/45 max-sm:m-0 max-sm:mt-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:px-5 max-sm:pb-7 max-sm:pt-5"
+        className="m-auto w-full max-w-lg max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-[22px] bg-[#fdfdfb] p-7 text-[#1e2b1b] shadow-[0_30px_60px_-20px_rgba(30,43,27,0.35)] backdrop:bg-[#1e2b1b]/45 max-sm:m-0 max-sm:mt-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:px-5 max-sm:pb-7 max-sm:pt-5"
       >
         <h2 id={`${ids}-title`} className="font-display text-[30px] font-extrabold leading-[34px] tracking-[-0.03em]">
-          Log a win
+          {onEdited ? "Edit win" : "Log a win"}
         </h2>
 
         <form onSubmit={submit} noValidate className="mt-5">
           <fieldset disabled={pending !== null} className="space-y-5">
-            <input
-              ref={photoInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Photo"
-              hidden
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (!file || submittingRef.current) return;
-                setPhoto(file);
-                if (savedWin?.id) void uploadPhoto(savedWin.id, file);
-              }}
-            />
-            <div className="flex flex-col items-center gap-3">
-              {photo ? (
-                <div className="-rotate-[2.5deg] bg-white p-2.5 pb-2 shadow-[0_10px_24px_-10px_rgba(30,43,27,0.45),0_0_0_1px_rgba(30,43,27,0.08)]">
-                  <div className="size-[164px] bg-[#e9f0e2]">
-                    {previewUrl && <img src={previewUrl} alt="Selected photo" className="size-full object-cover" />}
+            <div hidden={onEdited !== undefined}>
+              <div className="flex flex-col items-center gap-3">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="Photo"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (!file || submittingRef.current) return;
+                    setPhoto(file);
+                    if (savedWin?.id) void uploadPhoto(savedWin.id, file);
+                  }}
+                />
+                {photo ? (
+                  <div className="-rotate-[2.5deg] bg-white p-2.5 pb-2 shadow-[0_10px_24px_-10px_rgba(30,43,27,0.45),0_0_0_1px_rgba(30,43,27,0.08)]">
+                    <div className="size-[164px] bg-[#e9f0e2]">
+                      {previewUrl && <img src={previewUrl} alt="Selected photo" className="size-full object-cover" />}
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => photoInputRef.current?.click()}
-                  className="cursor-pointer -rotate-[2.5deg] bg-white p-2.5 pb-2 shadow-[0_10px_24px_-10px_rgba(30,43,27,0.45),0_0_0_1px_rgba(30,43,27,0.08)]"
-                >
-                  <span className="flex size-[164px] flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(135deg,#e9f0e2_0_10px,#dce6d3_10px_11px)]">
-                    <span className="flex size-12 items-center justify-center rounded-full bg-[#2b4a27]">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" />
-                        <circle cx="12" cy="12.5" r="3.4" />
-                      </svg>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="cursor-pointer -rotate-[2.5deg] bg-white p-2.5 pb-2 shadow-[0_10px_24px_-10px_rgba(30,43,27,0.45),0_0_0_1px_rgba(30,43,27,0.08)]"
+                  >
+                    <span className="flex size-[164px] flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(135deg,#e9f0e2_0_10px,#dce6d3_10px_11px)]">
+                      <span className="flex size-12 items-center justify-center rounded-full bg-[#2b4a27]">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" />
+                          <circle cx="12" cy="12.5" r="3.4" />
+                        </svg>
+                      </span>
                     </span>
-                  </span>
-                  <span className="mt-1.5 block text-[13px] font-semibold">Add a photo · optional</span>
-                </button>
-              )}
-              {photo && !showPhotoRecovery && (
-                <div className="flex gap-4 text-sm font-semibold underline underline-offset-4">
-                  <button type="button" onClick={() => photoInputRef.current?.click()}>Change photo</button>
-                  <button type="button" onClick={() => setPhoto(null)}>Remove photo</button>
-                </div>
-              )}
+                    <span className="mt-1.5 block text-[13px] font-semibold">Add a photo · optional</span>
+                  </button>
+                )}
+                {photo && !showPhotoRecovery && (
+                  <div className="flex gap-4 text-sm font-semibold underline underline-offset-4">
+                    <button type="button" onClick={() => photoInputRef.current?.click()}>Change photo</button>
+                    <button type="button" onClick={() => setPhoto(null)}>Remove photo</button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div hidden={showPhotoRecovery} className="space-y-5">
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${ids}-reflection`} className="text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
-                  Reflection
+                  {voice.clip || hasSavedAudio ? "Reflection · optional" : "Reflection"}
                 </label>
                 <div className="pt-2">
                   <textarea
@@ -380,6 +429,8 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
                 )}
               </div>
 
+              {!onEdited && <VoiceRecorder recording={voice} />}
+
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${ids}-category`} className="text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
                   Category
@@ -409,7 +460,7 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
 
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">Location · optional</span>
-                {locationState === "locating" || (draft.location && locationState !== "error") ? (
+                {locationState === "locating" || (draft.location && (editingId || locationState !== "error")) ? (
                   <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-full border border-[#5e6b5a]/60 bg-[#e9f0e2] py-0.5 pl-3 pr-1">
                     <span className="flex items-center gap-2 text-[15px] font-semibold text-[#2b4a27]">
                       {draft.location && locationState !== "locating" ? (
@@ -431,6 +482,7 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
                           type="button"
                           ref={locationRef}
                           onClick={locate}
+                          aria-describedby={locationState === "error" ? ids + "-location-info" : undefined}
                           disabled={locationState === "locating"}
                           className="cursor-pointer disabled:cursor-not-allowed min-h-9 rounded-full px-3.5 text-sm font-semibold text-[#2b4a27] underline underline-offset-[3px] disabled:opacity-60"
                         >
@@ -462,16 +514,17 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
                       </svg>
                       {locationState === "error" ? "Try again" : "Add location"}
                     </button>
-                    {locationState === "error" && (
-                      <p id={`${ids}-location-info`} className="text-[13px] text-[#556251]">
-                        {locationMessage}
-                      </p>
-                    )}
                   </>
+                )}
+                {locationState === "error" && (
+                  <p role="status" id={`${ids}-location-info`} className="text-[13px] text-[#556251]">
+                    {locationMessage}
+                  </p>
                 )}
               </div>
 
-              <fieldset className="flex flex-col gap-2">
+              {/* Not offered when editing or for voice wins. */}
+              {!onEdited && !voice.clip && <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-xs font-bold uppercase tracking-[0.08em] text-[#556251]">
                   Tag friends · optional
                 </legend>
@@ -519,7 +572,7 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
                     </p>
                   </>
                 )}
-              </fieldset>
+              </fieldset>}
 
               {submitError && (
                 <p role="alert" className="text-sm text-red-600">
@@ -561,9 +614,10 @@ export default function LogWinDialog({ onLogged, ref }: Props) {
               ) : (
                 <button
                   type="submit"
+                  disabled={voice.phase !== "idle" || Boolean(editingId && locationState === "locating")}
                   className="cursor-pointer disabled:cursor-not-allowed min-h-12 min-w-[132px] rounded-full bg-[#2b4a27] px-6 font-bold text-white disabled:opacity-50"
                 >
-                  {pending === "uploading" ? "Uploading photo…" : pending ? "Saving…" : "Save win"}
+                  {pending === "uploading" ? "Uploading photo…" : pending ? "Saving…" : editingId ? "Save changes" : "Save win"}
                 </button>
               )}
             </div>
